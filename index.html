@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TaskFlow | Modern Task Management</title>
+    <!-- Critical: Apply theme before DOM loads to prevent flashing -->
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('taskflow_theme');
+            const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+            if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+                document.documentElement.classList.add('dark');
+                document.documentElement.classList.remove('light');
+            } else {
+                document.documentElement.classList.remove('dark');
+                document.documentElement.classList.add('light');
+            }
+        })();
+    </script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+        .task-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
+        }
+        .task-card:hover {
+            transform: translateY(-2px);
+        }
+        .completed-text {
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #475569;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 min-h-screen text-slate-900 dark:text-slate-100">
+
+    <div class="max-w-3xl mx-auto px-4 py-8 md:py-12">
+        <!-- Header -->
+        <header class="flex items-center justify-between mb-8">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-indigo-600 dark:text-indigo-400">TaskFlow</h1>
+                <p class="text-slate-500 dark:text-slate-400 text-sm mt-1" id="date-display"></p>
+            </div>
+            <div class="flex items-center gap-3">
+                <button id="theme-toggle" aria-label="Toggle Theme" class="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 active:scale-95 transition-all shadow-sm">
+                    <!-- Manual SVGs for immediate reaction before Lucide init -->
+                    <span id="theme-icon-container">
+                        <!-- Icon will be injected by JS -->
+                    </span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Stats Bar -->
+        <div class="grid grid-cols-3 gap-4 mb-8">
+            <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Total</p>
+                <p id="stat-total" class="text-2xl font-bold">0</p>
+            </div>
+            <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Active</p>
+                <p id="stat-active" class="text-2xl font-bold text-indigo-500">0</p>
+            </div>
+            <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">
+                <p class="text-xs font-medium text-slate-500 uppercase tracking-wider">Done</p>
+                <p id="stat-done" class="text-2xl font-bold text-emerald-500">0</p>
+            </div>
+        </div>
+
+        <!-- Add Task Form -->
+        <section class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-lg p-6 mb-8 transition-colors">
+            <form id="todo-form" class="space-y-4">
+                <div class="flex flex-col md:flex-row gap-4">
+                    <div class="flex-1">
+                        <input type="text" id="task-input" placeholder="What needs to be done?" 
+                            class="w-full px-4 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all dark:placeholder:text-slate-500 text-slate-900 dark:text-white" required>
+                    </div>
+                    <div class="flex gap-2">
+                        <select id="priority-input" class="px-3 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 dark:text-white">
+                            <option value="low">Low</option>
+                            <option value="medium" selected>Medium</option>
+                            <option value="high">High</option>
+                        </select>
+                        <input type="date" id="date-input" class="px-3 py-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all text-slate-900 dark:text-white">
+                    </div>
+                </div>
+                <div class="flex flex-col md:flex-row items-center gap-4">
+                    <input type="text" id="desc-input" placeholder="Description (optional)" 
+                        class="w-full flex-1 px-4 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm transition-all text-slate-900 dark:text-white">
+                    <button type="submit" class="w-full md:w-auto bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-semibold shadow-md shadow-indigo-200 dark:shadow-none active:scale-95 transition-all flex items-center justify-center gap-2">
+                        <i data-lucide="plus" class="w-5 h-5"></i>
+                        Add Task
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Filters & Search -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+            <div class="flex bg-slate-200 dark:bg-slate-800 p-1 rounded-xl w-fit transition-colors">
+                <button data-filter="all" class="filter-btn px-4 py-1.5 rounded-lg text-sm font-medium transition-all bg-white dark:bg-slate-700 shadow-sm text-slate-900 dark:text-white">All</button>
+                <button data-filter="active" class="filter-btn px-4 py-1.5 rounded-lg text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Active</button>
+                <button data-filter="completed" class="filter-btn px-4 py-1.5 rounded-lg text-sm font-medium transition-all text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white">Completed</button>
+            </div>
+            <div class="relative flex-1 md:max-w-xs">
+                <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
+                <input type="text" id="search-input" placeholder="Search tasks..." 
+                    class="w-full pl-10 pr-4 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm transition-all text-slate-900 dark:text-white">
+            </div>
+        </div>
+
+        <!-- Task List -->
+        <div id="task-list" class="space-y-3">
+            <!-- Tasks will be injected here -->
+        </div>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden flex flex-col items-center justify-center py-20 text-center">
+            <div class="w-20 h-20 bg-slate-100 dark:bg-slate-800 rounded-full flex items-center justify-center mb-4 transition-colors">
+                <i data-lucide="clipboard-list" class="w-10 h-10 text-slate-300"></i>
+            </div>
+            <h3 class="text-lg font-medium text-slate-900 dark:text-slate-100">No tasks found</h3>
+            <p class="text-slate-500 dark:text-slate-400">Time to relax, or create a new task!</p>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl transition-colors">
+            <h3 class="text-xl font-bold mb-2">Delete Task?</h3>
+            <p class="text-slate-500 dark:text-slate-400 mb-6">This action cannot be undone. Are you sure you want to remove this task?</p>
+            <div class="flex gap-3">
+                <button id="cancel-delete" class="flex-1 px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-700 font-medium hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors">Cancel</button>
+                <button id="confirm-delete" class="flex-1 px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white font-medium transition-colors shadow-lg shadow-red-200 dark:shadow-none">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * State Management
+         */
+        let tasks = JSON.parse(localStorage.getItem('taskflow_tasks')) || [];
+        let currentFilter = 'all';
+        let searchQuery = '';
+        let taskToDeleteId = null;
+
+        /**
+         * DOM Elements
+         */
+        const form = document.getElementById('todo-form');
+        const taskInput = document.getElementById('task-input');
+        const descInput = document.getElementById('desc-input');
+        const priorityInput = document.getElementById('priority-input');
+        const dateInput = document.getElementById('date-input');
+        const taskList = document.getElementById('task-list');
+        const emptyState = document.getElementById('empty-state');
+        const searchInput = document.getElementById('search-input');
+        const filterBtns = document.querySelectorAll('.filter-btn');
+        const themeToggle = document.getElementById('theme-toggle');
+        const themeIconContainer = document.getElementById('theme-icon-container');
+        const deleteModal = document.getElementById('delete-modal');
+        const confirmDeleteBtn = document.getElementById('confirm-delete');
+        const cancelDeleteBtn = document.getElementById('cancel-delete');
+
+        /**
+         * Initialize App
+         */
+        function init() {
+            updateDate();
+            render();
+            setupTheme();
+            lucide.createIcons();
+        }
+
+        /**
+         * Performance Optimized Theme Toggle
+         */
+        function setupTheme() {
+            const updateThemeIcon = () => {
+                const isDark = document.documentElement.classList.contains('dark');
+                themeIconContainer.innerHTML = isDark 
+                    ? '<i data-lucide="sun" class="w-5 h-5 text-amber-400"></i>' 
+                    : '<i data-lucide="moon" class="w-5 h-5 text-slate-600"></i>';
+                lucide.createIcons();
+            };
+
+            // Initial icon state
+            updateThemeIcon();
+
+            themeToggle.addEventListener('click', () => {
+                const isDark = document.documentElement.classList.toggle('dark');
+                if (isDark) {
+                    document.documentElement.classList.remove('light');
+                    localStorage.setItem('taskflow_theme', 'dark');
+                } else {
+                    document.documentElement.classList.add('light');
+                    localStorage.setItem('taskflow_theme', 'light');
+                }
+                updateThemeIcon();
+            });
+        }
+
+        function updateDate() {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            document.getElementById('date-display').textContent = new Date().toLocaleDateString(undefined, options);
+        }
+
+        function saveTasks() {
+            localStorage.setItem('taskflow_tasks', JSON.stringify(tasks));
+            render();
+        }
+
+        function addTask(e) {
+            e.preventDefault();
+            const title = taskInput.value.trim();
+            if (!title) return;
+
+            const newTask = {
+                id: Date.now().toString(),
+                title,
+                description: descInput.value.trim(),
+                priority: priorityInput.value,
+                dueDate: dateInput.value,
+                completed: false,
+                createdAt: new Date().toISOString()
+            };
+
+            tasks.unshift(newTask);
+            form.reset();
+            saveTasks();
+        }
+
+        function toggleTask(id) {
+            tasks = tasks.map(task => 
+                task.id === id ? { ...task, completed: !task.completed } : task
+            );
+            saveTasks();
+        }
+
+        function openDeleteModal(id) {
+            taskToDeleteId = id;
+            deleteModal.classList.remove('hidden');
+        }
+
+        function closeDeleteModal() {
+            taskToDeleteId = null;
+            deleteModal.classList.add('hidden');
+        }
+
+        function deleteTask() {
+            if (taskToDeleteId) {
+                tasks = tasks.filter(t => t.id !== taskToDeleteId);
+                saveTasks();
+                closeDeleteModal();
+            }
+        }
+
+        function updateStats() {
+            const total = tasks.length;
+            const active = tasks.filter(t => !t.completed).length;
+            const done = tasks.filter(t => t.completed).length;
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-active').textContent = active;
+            document.getElementById('stat-done').textContent = done;
+        }
+
+        /**
+         * Rendering Logic
+         */
+        function render() {
+            updateStats();
+            
+            const lowerSearch = searchQuery.toLowerCase();
+            const filteredTasks = tasks.filter(task => {
+                const matchesFilter = 
+                    currentFilter === 'all' || 
+                    (currentFilter === 'active' && !task.completed) || 
+                    (currentFilter === 'completed' && task.completed);
+                
+                const matchesSearch = task.title.toLowerCase().includes(lowerSearch) || 
+                                     task.description.toLowerCase().includes(lowerSearch);
+                
+                return matchesFilter && matchesSearch;
+            });
+
+            if (filteredTasks.length === 0) {
+                taskList.innerHTML = '';
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+                taskList.innerHTML = filteredTasks.map(task => createTaskHTML(task)).join('');
+            }
+
+            lucide.createIcons();
+        }
+
+        function createTaskHTML(task) {
+            const priorityColors = {
+                low: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+                medium: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+                high: 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
+            };
+
+            const isOverdue = task.dueDate && new Date(task.dueDate) < new Date().setHours(0,0,0,0) && !task.completed;
+
+            return `
+                <div class="task-card bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-4 rounded-2xl shadow-sm flex items-start gap-4 transition-colors">
+                    <button onclick="toggleTask('${task.id}')" aria-label="Mark Completed" class="mt-1 flex-shrink-0 w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${task.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500'}">
+                        ${task.completed ? '<i data-lucide="check" class="w-4 h-4 text-white"></i>' : ''}
+                    </button>
+                    
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                            <h4 class="font-semibold text-base truncate text-slate-900 dark:text-slate-100 ${task.completed ? 'completed-text' : ''}">${task.title}</h4>
+                            <span class="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full ${priorityColors[task.priority]}">
+                                ${task.priority}
+                            </span>
+                        </div>
+                        
+                        ${task.description ? `<p class="text-sm text-slate-500 dark:text-slate-400 mb-2 ${task.completed ? 'opacity-50 line-through' : ''}">${task.description}</p>` : ''}
+                        
+                        <div class="flex flex-wrap items-center gap-3 text-xs text-slate-400">
+                            ${task.dueDate ? `
+                                <span class="flex items-center gap-1 ${isOverdue ? 'text-rose-500 font-medium' : ''}">
+                                    <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
+                                    ${new Date(task.dueDate).toLocaleDateString()}
+                                </span>
+                            ` : ''}
+                            <span class="flex items-center gap-1">
+                                <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+                                ${new Date(task.createdAt).toLocaleDateString()}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button onclick="openDeleteModal('${task.id}')" aria-label="Delete Task" class="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-lg transition-colors">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Event Listeners
+         */
+        form.addEventListener('submit', addTask);
+
+        searchInput.addEventListener('input', (e) => {
+            searchQuery = e.target.value;
+            render();
+        });
+
+        filterBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentFilter = btn.dataset.filter;
+                filterBtns.forEach(b => {
+                    b.classList.remove('bg-white', 'dark:bg-slate-700', 'shadow-sm', 'text-slate-900', 'dark:text-white');
+                    b.classList.add('text-slate-600', 'dark:text-slate-400');
+                });
+                btn.classList.add('bg-white', 'dark:bg-slate-700', 'shadow-sm', 'text-slate-900', 'dark:text-white');
+                btn.classList.remove('text-slate-600', 'dark:text-slate-400');
+                render();
+            });
+        });
+
+        confirmDeleteBtn.addEventListener('click', deleteTask);
+        cancelDeleteBtn.addEventListener('click', closeDeleteModal);
+
+        deleteModal.addEventListener('click', (e) => {
+            if (e.target === deleteModal) closeDeleteModal();
+        });
+
+        window.onload = init;
+    </script>
+</body>
+</html>
